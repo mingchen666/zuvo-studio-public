@@ -48,7 +48,7 @@ foreach($sz in $sizes){
 }
 foreach($buf in $payloads){$ico.Write([byte[]]$buf)}
 $ico.Dispose()
-& $compiler /nologo /target:winexe /optimize+ /platform:x64 /utf8output /codepage:65001 /out:"$dest\Zuvo Studio.exe" /win32icon:$icon /win32manifest:"$PSScriptRoot\studio.manifest" /r:"$net\Microsoft.Web.WebView2.Core.dll" /r:"$net\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\App.cs"
+& $compiler /nologo /target:winexe /optimize+ /platform:x64 /utf8output /codepage:65001 /out:"$dest\Zuvo Studio.exe" /win32icon:$icon /win32manifest:"$PSScriptRoot\studio.manifest" /r:System.Security.dll /r:"$net\Microsoft.Web.WebView2.Core.dll" /r:"$net\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\App.cs"
 if($LASTEXITCODE){throw 'Native shell compile failed'}
 Copy-Item -LiteralPath "$net\Microsoft.Web.WebView2.Core.dll","$net\Microsoft.Web.WebView2.WinForms.dll","$web\runtimes\win-x64\native\WebView2Loader.dll" -Destination $dest -Force
 Copy-Item -LiteralPath $node -Destination "$app\node.exe" -Force
@@ -97,7 +97,7 @@ foreach($leaf in 'ZuvoInstall.ini','Uninstall.exe','Start Zuvo Studio.lnk'){
   $checks+='Call CheckExistingFile'
 }
 [IO.File]::WriteAllLines("$assets\check-files.nsh",[string[]]$checks,[Text.UTF8Encoding]::new($true))
-$exe=Join-Path $OutputDir 'Zuvo-Studio-1.3.6-Setup-x64.exe'
+$exe=Join-Path $OutputDir 'Zuvo-Studio-1.3.7-Setup-x64.exe'
 & $nsis /INPUTCHARSET UTF8 /V2 "/DPAYLOAD=$dest" "/DASSETS=$assets" "/DOUTPUT=$exe" "$PSScriptRoot\installer.nsi"
 if($LASTEXITCODE){throw 'NSIS build failed'}
 Get-FileHash -LiteralPath $exe

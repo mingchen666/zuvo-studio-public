@@ -11,6 +11,7 @@ import { catalog, DSH, findHarness, harnessOptions } from '../src/bridge/dsh-acp
 import { launchBrowser } from './helpers/browser.js';
 import { createServer } from 'node:http';
 import { encodePng } from '../src/components/png.js';
+import { exportPptx } from '../src/export/pptx.js';
 
 const modelId = name=>JSON.stringify(['deepseek-account',name]);
 const one = modelId('deepseek-flash'), two = modelId('deepseek-v4-pro');
@@ -58,10 +59,10 @@ class Harness extends EventEmitter {
   cancel(){this.cancelled=true;this.done?.('cancelled')}
   close(){this.closed=true}
 }
-async function create(t){
+async function create(t,options={}){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'zuvo-dsh-'));
   const harness=new Harness();
-  const srv=await startServer({home,port:0,writeInfo:false,createDsh:async()=>harness});
+  const srv=await startServer({home,port:0,writeInfo:false,createDsh:async()=>harness,...options});
   t.after(async()=>{await srv.close();await fs.promises.rm(home,{recursive:true,force:true,maxRetries:4})});
   const c=client(srv.info);
   await c.create('test','设计');
@@ -181,6 +182,96 @@ test('Harness account edits use a separate image endpoint only within a live aut
   await c.cancelJob('test',local.id);
   for(const file of [project.jobsFile,project.eventsFile,path.join(project.assetsDir,'provenance.jsonl')])
     assert.doesNotMatch(fs.readFileSync(file,'utf8'),/dsh-image-secret/);
+});
+
+test('Studio reuses the DSH image connection across manual generations, new decks, PPTX import and a delayed first task',{timeout:60000},async t=>{
+  const browser=await launchBrowser();
+  if(!browser)return t.skip('Chromium unavailable');
+  const sessions=[],calls=[];
+  let gate;
+  const {home,srv,c}=await create(t,{createDsh:async()=>{
+    const rpc=new Harness();
+    sessions.push(rpc);
+    await gate;
+    return rpc;
+  }});
+  const p=browser.page, key='private-image-key';
+  const provider=createServer(async(req,res)=>{
+    let raw='';
+    for await(const chunk of req)raw+=chunk;
+    calls.push([req.url,req.headers.authorization,JSON.parse(raw)]);
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({data:[{b64_json:encodePng(40,25,()=>[40,20,calls.length,255]).toString('base64')}]}));
+  });
+  await new Promise(resolve=>provider.listen(0,'127.0.0.1',resolve));
+  t.after(async()=>{await browser.close();provider.close()});
+  const click=async selector=>{
+    await p.waitFor(`document.querySelector('${selector}')?.offsetWidth`);
+    await p.clickSel(selector);
+  };
+  const fill=async(id,value)=>{
+    await p.waitFor(`!!document.querySelector('#sheet.on #${id}')`);
+    await p.eval(`(()=>{const el=document.getElementById('${id}');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))})()`);
+  };
+  const check=async()=>{
+    await p.waitFor("document.querySelector('[data-provider=dsh][aria-pressed=true][data-active=ready]') && document.querySelector('#imageSettings').offsetWidth");
+    assert.equal(await p.eval("document.querySelector('#imageChoice').textContent"),'ink-1');
+    assert.ok(await p.eval("document.querySelector('#imageSettings').title.includes('仅手动')"));
+  };
+  const generate=async prompt=>{
+    await click('#makeImage');await fill('imagePrompt',prompt);await click('#generateImage');
+    await click('#insertGenerated');
+    await p.waitFor("document.querySelector('#stage img[src*=illustration]')?.naturalWidth");
+    assert.deepEqual(calls.at(-1),['/v1/images/generations','Bearer '+key,{model:'ink-1',prompt,n:1}]);
+  };
+  const file=path.join(home,'imported.pptx');
+  fs.writeFileSync(file,await exportPptx(srv.store.get('test').deck));
+  await p.goto(srv.info.url+'/studio/style.css');
+  await p.eval("localStorage.setItem('zppt.guide.seen','1');localStorage.setItem('zppt.tour.offered','1')");
+  await p.goto(srv.info.url+'/?project=test');
+  await click('[data-provider=dsh]');await click('[data-session=connect]');
+  await p.waitFor("!!document.querySelector('[data-provider=dsh][data-active=ready]')");
+  await click('#imageSettings');
+  await fill('imageMode','manual');await fill('apiBase','http://127.0.0.1:'+provider.address().port+'/v1');
+  await fill('apiKey',key);await fill('apiModel','ink-1');await click('#saveImage');
+  await p.waitFor("document.querySelector('#imageChoice').textContent==='ink-1'");
+  await generate('山');await generate('水');
+  await click('#newDeck');await fill('npId','blank');await click('#npGo');
+  await p.waitFor("location.search==='?project=blank'");await check();await generate('桥');
+  await p.eval("localStorage.setItem('zuvo.agent.imported','codex')");
+  await p.interceptFiles([file]);await click('#newDeck');await click('#npImport');await click('#impGo');
+  await p.waitFor("!!document.querySelector('#impResult')");await click('#sheet.on [data-close]');
+  assert.equal(await p.eval('location.search'),'?project=imported');
+  await check();await generate('舟');
+  assert.equal(calls.length,4);
+  assert.ok(sessions.every(s=>s.history.length===0));
+  await click('#imageSettings');
+  assert.equal(await p.eval("document.querySelector('#apiKey').value"),'');
+  await fill('imageMode','auto');await click('#saveImage');
+  await p.waitFor("document.querySelector('#imageSettings').title.includes('按需生成')");
+  let release;
+  gate=new Promise(r=>{release=r});
+  await click('#newDeck');await fill('npId','brief');await fill('npBrief','设计一页带插画的封面');await click('#npGo');
+  await p.waitFor("location.search==='?project=brief' && !!document.querySelector('[data-provider=dsh][data-active=connecting]')");
+  assert.equal(srv.store.get('brief').jobs.length,0);
+  release();
+  await until(()=>sessions.at(-1).history.length===1);
+  const rpc=sessions.at(-1);
+  assert.match(rpc.history[0].text,/"image_generation":\{"model":"ink-1"\}/);
+  assert.doesNotMatch(rpc.history[0].text,/private-image-key/);
+  assert.equal((await rpc.call('zppt_generate_image',{prompt:'云'})).isError,false);
+  assert.equal(calls.length,5);
+  await c.cancelJob('brief',srv.store.get('brief').jobs[0].id);
+  await click('#imageSettings');await click('#disableImages');
+  await click('#newDeck');await fill('npId','disabled');await click('#npGo');
+  await p.waitFor("location.search==='?project=disabled' && document.querySelector('[data-provider=dsh][data-active=ready]')");
+  assert.ok(await p.eval("document.querySelector('#makeImage').hidden"));
+  assert.ok(!await p.eval("JSON.stringify([localStorage,sessionStorage]).includes('private-image-key')"));
+  for(const rel of fs.readdirSync(path.join(home,'projects'),{recursive:true})){
+    const f=path.join(home,'projects',rel);
+    if(fs.statSync(f).isFile())assert.doesNotMatch(fs.readFileSync(f,'utf8'),/private-image-key/);
+  }
+  assert.deepEqual(p.errors,[]);
 });
 
 test('English and Chinese UI, agent selection, draft, slide contents and library search', {timeout:60000},async t=>{
