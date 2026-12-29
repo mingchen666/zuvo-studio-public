@@ -42,17 +42,17 @@
 
 ## Download
 
-[Release notes for 1.3.6](docs/releases/v1.3.6.md) · Connect WorkBuddy or Doubao CLI, join the cloud Design Hub by invitation, and keep agents connected as you switch decks. This release also improves PPTX import, rendering and template previews.
+[Release notes for 1.3.7](docs/releases/v1.3.7.md) · Keep image settings when creating, opening or importing decks. On Windows, you can save your image API key under your Windows account for the next launch.
 
-For a first installation on Windows, choose the **[Windows installer](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.6/Zuvo-Studio-1.3.6-Setup-x64.exe)**. Use the portable edition to keep your workspace with the application, or Lite to work in a browser.
+For a first installation on Windows, choose the **[Windows installer](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.7/Zuvo-Studio-1.3.7-Setup-x64.exe)**. Use the portable edition to keep your workspace with the application, or Lite to work in a browser.
 
-| [v1.3.6](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/tag/v1.3.6) | Requirements | Launch |
+| [v1.3.7](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/tag/v1.3.7) | Requirements | Launch |
 | --- | --- | --- |
-| [Windows installer · EXE](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.6/Zuvo-Studio-1.3.6-Setup-x64.exe) | Windows 10 or 11 x64. Includes Node.js. | Install and open Zuvo Studio from the Start menu. |
-| [Windows portable · ZIP](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.6/Zuvo-Studio-1.3.6-Windows-x64.zip) | Same desktop requirements. The workspace stays in the extracted folder. | Extract the full archive and run `Start Zuvo Studio.cmd`. |
-| [Lite · ZIP](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.6/Zuvo-Studio-1.3.6-Lite.zip) | Node.js 20+ and a modern browser. | Extract the full archive and run `Start Zuvo.cmd` on Windows. |
+| [Windows installer · EXE](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.7/Zuvo-Studio-1.3.7-Setup-x64.exe) | Windows 10 or 11 x64. Includes Node.js. | Install and open Zuvo Studio from the Start menu. |
+| [Windows portable · ZIP](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.7/Zuvo-Studio-1.3.7-Windows-x64.zip) | Same desktop requirements. The workspace stays in the extracted folder. | Extract the full archive and run `Start Zuvo Studio.cmd`. |
+| [Lite · ZIP](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.7/Zuvo-Studio-1.3.7-Lite.zip) | Node.js 20+ and a modern browser. | Extract the full archive and run `Start Zuvo.cmd` on Windows. |
 
-Both desktop editions require .NET Framework 4.8 and WebView2. The Windows binaries are unsigned. Verify the download against [SHA256SUMS.txt](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.6/SHA256SUMS.txt). Before upgrading, close Studio, back up `Workspace` and follow the [migration guide](desktop/windows/README.md#upgrade-checks).
+Both desktop editions require .NET Framework 4.8 and WebView2. The Windows binaries are unsigned. Verify the download against [SHA256SUMS.txt](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases/download/v1.3.7/SHA256SUMS.txt). Before upgrading, close Studio, back up `Workspace` and follow the [migration guide](desktop/windows/README.md#upgrade-checks).
 
 [All releases and release notes](https://github.com/zzyzuoyi-lab/zuvo-studio-public/releases) · [Run from source](#developers)
 

@@ -14,7 +14,7 @@ using System.Security.Cryptography;
 
 [assembly: System.Reflection.AssemblyTitle("Zuvo Studio")]
 [assembly: System.Reflection.AssemblyProduct("Zuvo Studio")]
-[assembly: System.Reflection.AssemblyVersion("1.3.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.7.0")]
 
 class Studio : Form {
     // Portable packages put the WebView host in runtime/ and expose the
@@ -85,7 +85,7 @@ class Studio : Form {
             if(!File.Exists(uninstaller)||!File.Exists(Path.Combine(App,"desktop","windows","host.mjs")))return 24;
             using(var record=hive.CreateSubKey(InstallKey)) {
                 record.SetValue("DisplayName","Zuvo Studio");
-                record.SetValue("DisplayVersion","1.3.6");
+                record.SetValue("DisplayVersion","1.3.7");
                 record.SetValue("InstallLocation",here);
                 record.SetValue("DisplayIcon",Application.ExecutablePath);
                 record.SetValue("Publisher","Zuvo Studio");
@@ -297,6 +297,34 @@ class Studio : Form {
             }
         } finally {choosing=false;}
     }
+    // Only the main Studio editor can use this channel. Scope Windows DPAPI
+    // to the current user, workspace and assistant, outside any deck/export.
+    static string ImagePreference(string provider,string request) {
+        if(provider!="dsh"&&provider!="codex"&&provider!="api")return "error";
+        string file=Path.Combine(Home,".zppt","image-"+provider+".bin");
+        var context=Encoding.UTF8.GetBytes("Zuvo Studio/images/v1/"+Path.GetFullPath(file).ToUpperInvariant());
+        const DataProtectionScope scope=DataProtectionScope.CurrentUser;
+        try {
+            if(request=="load"){
+                var info=new FileInfo(file);
+                if(!info.Exists)return "empty";
+                if(info.Length>65536)return "error";
+                return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file),context,scope));
+            }
+            if(request=="forget"){File.Delete(file);return "ok";}
+            if(!request.StartsWith("{")||Encoding.UTF8.GetByteCount(request)>32768)return "error";
+            var encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(request),context,scope);
+            string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try {
+                File.WriteAllBytes(temp,encrypted);
+                if(File.Exists(file))File.Replace(temp,file,null);
+                else File.Move(temp,file);
+            } finally {File.Delete(temp);}
+            return "ok";
+        } catch(IOException){return "error";}
+          catch(UnauthorizedAccessException){return "error";}
+          catch(CryptographicException){return "error";}
+    }
     async Task Open(Uri address) {
         await view.EnsureCoreWebView2Async(runtime);
         var web=view.CoreWebView2;
@@ -346,6 +374,13 @@ class Studio : Form {
         };
         bool choosing=false;
         web.WebMessageReceived+=(s,e)=>{
+            if(!presentation&&Local(e.Source)&&e.Source==web.Source&&new Uri(e.Source).AbsolutePath=="/"&&
+                e.WebMessageAsJson.StartsWith("\"image-api:",StringComparison.Ordinal)){
+                string[] parts=e.TryGetWebMessageAsString().Split(new[]{':'},4);
+                if(parts.Length==4&&Guid.TryParseExact(parts[1],"D",out _))
+                    web.PostWebMessageAsString("image-api:"+parts[1]+":"+ImagePreference(parts[2],parts[3]));
+                return;
+            }
             if(!presentation&&!choosing&&Local(e.Source)&&new Uri(e.Source).AbsolutePath=="/"&&
                 (e.WebMessageAsJson=="\"choose-materials\""||e.WebMessageAsJson=="\"choose-cli\"")){
                 string from=e.Source;
@@ -388,7 +423,7 @@ class Studio : Form {
         if(File.Exists(ini)) foreach(string line in File.ReadLines(ini))
            if(line.StartsWith("Language="))preferred=line.Substring(9).Trim();
         string locale=preferred=="2052"?"zh-CN":preferred=="1033"?"en":Chinese?"zh-CN":"en";
-        await web.AddScriptToExecuteOnDocumentCreatedAsync("if(window.top===window&&location.origin==='"+origin.GetLeftPart(UriPartial.Authority)+"'){if(!localStorage.getItem('zuvo.ui.language'))localStorage.setItem('zuvo.ui.language','"+locale+"');document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('native'));}");
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("if(window.top===window&&location.origin==='"+origin.GetLeftPart(UriPartial.Authority)+"'){if(location.pathname==='/')window.zuvoImageStore=true;if(!localStorage.getItem('zuvo.ui.language'))localStorage.setItem('zuvo.ui.language','"+locale+"');document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('native'));}");
         web.Navigate(address.AbsoluteUri);
         view.Focus();
     }
